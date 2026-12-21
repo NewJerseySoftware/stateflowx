@@ -6,11 +6,24 @@ import {
   RuntimeContext,
 } from '../../../runtime/runtime-context.interface.js';
 
+/** Executes flow actions against the store available on the runtime context at each call. */
 export class StoreActionExecutor {
   constructor(
     private readonly runtime: RuntimeContext
   ) { }
 
+  /**
+   * Checks storage availability and any requested backend before dispatch.
+   * Validation errors and backend failures reject the returned promise.
+   *
+   * @param results - Prior action results by ID. Set requires exactly one
+   * input connector and a matching map entry. A present `undefined` value
+   * is passed to the backend, which may reject it.
+   * @returns Get forwards the read result. Set returns the input after the
+   * write completes. Delete reports `{ deleted: true, key }` even for a
+   * missing key. Clear reports `{ cleared: true }` after clearing the store.
+   * Insert falls through without a write and resolves to `undefined`.
+   */
   async execute(
     action: StoreAction,
     results: Map<string, unknown>
@@ -100,6 +113,7 @@ export class StoreActionExecutor {
     }
   }
 
+  /** Throws synchronously for a missing or empty key. Whitespace is preserved. */
   private requireKey(
     action: StoreAction
   ): string {

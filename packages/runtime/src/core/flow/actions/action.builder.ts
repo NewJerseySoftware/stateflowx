@@ -1,8 +1,18 @@
 import { FlowAction } from "@stateflowx/common";
 
 
+/** Converts outgoing flow connections into the inputs read by action executors. */
 export class ActionBuilder {
 
+    /**
+     * Validates target IDs before deriving any inputs. An unknown output
+     * target rejects the promise. Existence checks do not enforce unique
+     * IDs, detect cycles or ensure a source runs before its consumer.
+     *
+     * @returns Shallow action copies in declaration order. Each copy gets
+     * a new input list, replacing any supplied inputs. Each matching source
+     * contributes once in array order, even if it names the target twice.
+     */
     async buildActions(
         actions: FlowAction[]
     ): Promise<FlowAction[]> {

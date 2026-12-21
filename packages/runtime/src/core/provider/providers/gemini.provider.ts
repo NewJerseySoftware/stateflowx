@@ -5,8 +5,14 @@ import {
   ProviderExecutionRequest,
 } from '../provider-execution-request.interface.js';
 
+/** Creates a Gemini client per call using `GEMINI_API_KEY`, not the request key. */
 export class GeminiProvider implements AgentProvider {
 
+  /**
+   * Sends only the prompt to `gemini-2.5-flash` and returns the result of
+   * `response.text()` without checking for empty text. Logs and rethrows
+   * errors from client setup, generation or text extraction.
+   */
   async execute(
     request: ProviderExecutionRequest
   ): Promise<string> {
@@ -43,6 +49,10 @@ export class GeminiProvider implements AgentProvider {
     }
   }
 
+  /**
+   * Sends `ping` to the same model and waits for generation without extracting
+   * response text. Failures reject without the execution method's error log.
+   */
   async precheck(): Promise<void> {
 
     const genAI = new GoogleGenerativeAI(

@@ -6,11 +6,21 @@ import {
     RuntimeContext,
 } from '../../../runtime/runtime-context.interface.js';
 
+/** Resolves a flow's service actions against the runtime's current service registry. */
 export class ServiceActionExecutor {
     constructor(
         private readonly runtime: RuntimeContext
     ) { }
 
+    /**
+     * Looks up the service before resolving inputs. An unavailable service
+     * or missing source entry rejects the call without invoking the service.
+     *
+     * @param results - Prior results by action ID. The orchestrator, not
+     * this executor, records the returned value under the current action ID.
+     * @returns A promise that adopts the service result or rejects if the
+     * service throws or its promise rejects.
+     */
     async execute(
         action: ServiceAction,
         results: Map<string, unknown>
@@ -35,6 +45,11 @@ export class ServiceActionExecutor {
         return service.execute(input);
     }
 
+    /**
+     * Returns `undefined` for no connectors, the original value for one,
+     * or a new object keyed by source ID for several. Values are not cloned.
+     * A present `undefined` is valid; an absent ID throws synchronously.
+     */
     private resolveInput(
         action: ServiceAction,
         results: Map<string, unknown>

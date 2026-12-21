@@ -13,6 +13,11 @@ import { Transport } from '../transport/transport.interface.js';
 import { Store } from '../store/store-interface.js';
 
 
+/**
+ * Inputs to the Runtime constructor. It retains the transport array and
+ * protocol by reference and builds new managers from the registration lists.
+ * Omitted agent and service lists leave their registries empty.
+ */
 export interface RuntimeOptions {
 
   transports: Transport[];
@@ -25,6 +30,10 @@ export interface RuntimeOptions {
 
   services?: ServiceConfig[];
 
+  /**
+   * Factory normalization defaults each flag to false. Runtime construction
+   * does not apply these flags to the execution manager, its bus or artifacts.
+   */
   execution?: {
     enabled?: boolean;
 
@@ -37,8 +46,10 @@ export interface RuntimeOptions {
     };
   };
 
+  /** Supplies the runtime message bus, not the execution bus. Omit for a new bus. */
   events?: RuntimeEventBus;
 
+  /** Pass a shared store, omit for a new in-memory store, or pass false for none. */
   store?: Store | false;
 
 }

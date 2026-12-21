@@ -4,23 +4,47 @@ import { StateFlowXConfig } from '../config/stateflowx-config.interface.js';
 
 import { RuntimeEnvelope } from '@stateflowx/common';
 
+/** JSON-RPC operations and transport callbacks for one client instance. */
 export interface ClientApi {
+  /**
+   * HTTP resolves without network activity. For WebSocket, await one connect
+   * call before making requests. Calls during opening can create more sockets;
+   * calls while marked connected return without waiting for RPC setup.
+   */
   connect(): Promise<void>;
 
+  /** Calls `runtime.precheck` with the supplied parameters, not the factory config. */
   precheck<TResponse = unknown>(params?: unknown): Promise<TResponse>;
 
+  /**
+   * Sends a method and its parameters without validating the result type.
+   * WebSocket requests reject before RPC setup. Closing the socket does not
+   * reject requests already awaiting responses.
+   */
   request<TResponse, TParams = unknown>(
     method: string,
     params?: TParams
   ): Promise<TResponse>;
 
+  /**
+   * WebSocket handlers receive the same parsed envelope in registration order,
+   * not just its payload. Registrations accumulate and survive reconnection.
+   * A synchronous throw skips later handlers. HTTP ignores registration.
+   */
   onRuntimeEvent(handler: (event: unknown) => void): void;
 
+  /** Runs on WebSocket open before RPC setup, not on HTTP. Await connect for readiness. */
   onConnect(handler: () => void): void;
 
+  /** Runs on WebSocket close before socket and RPC references are cleared. HTTP ignores it. */
   onDisconnect(handler: () => void): void;
 }
 
+/**
+ * Selects an HTTP or WebSocket client without connecting or initializing the runtime.
+ *
+ * @throws Synchronously for an unsupported protocol or transport type.
+ */
 export function createClient(config: StateFlowXConfig): ClientApi {
 
 
@@ -35,6 +59,11 @@ export function createClient(config: StateFlowXConfig): ClientApi {
         return Promise.resolve();
       },
 
+      /**
+       * Posts a JSON-RPC request with a fresh UUID. Reads the body regardless
+       * of HTTP status. Empty text, invalid JSON and truthy RPC errors reject;
+       * otherwise the result is read without matching the response ID.
+       */
       async request<TResponse, TParams = unknown>(
         method: string,
         params?: TParams
@@ -104,6 +133,11 @@ export function createClient(config: StateFlowXConfig): ClientApi {
     let connected = false;
 
     return {
+      /**
+       * Installs RPC and message handling after open callbacks return. A socket
+       * error rejects a pending connection; close alone does not settle it.
+       * A throwing open or close callback interrupts the remaining steps.
+       */
       async connect(): Promise<void> {
         if (connected) {
           return;
@@ -146,6 +180,7 @@ export function createClient(config: StateFlowXConfig): ClientApi {
         });
 
         socket.addEventListener('message', (event: MessageEvent<string>) => {
+          /** Non-event frames go directly to RPC. Parsing and receive errors escape this listener. */
           const parsed = JSON.parse(event.data);
 
           // runtime event stream

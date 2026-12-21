@@ -2,6 +2,14 @@ import {
   StoreFactory,
 } from '../core/store/store.factory.js';
 
+/**
+ * Creates the host's MySQL store from `MYSQL_*` environment variables.
+ * Missing settings default to localhost:3306, database `stateflowx`, user
+ * `root` and table `stateflowx_store`. The port is converted with `Number`.
+ *
+ * The promise rejects before store creation for an absent or empty password.
+ * Store construction and table initialization failures also propagate.
+ */
 export async function mysql() {
 
   const password =
@@ -41,6 +49,7 @@ export async function mysql() {
   });
 }
 
+/** Creates a fresh in-memory store without reading MySQL settings. */
 export async function memory() {
   return StoreFactory.create({
     type: 'memory',

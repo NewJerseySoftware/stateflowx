@@ -7,6 +7,7 @@ import { WorkflowOrchestrator } from './workflow/workflow.orchestrator.js';
 import { FlowOrchestrator } from './flow/flow.orchestrator.js';
 import { mockFlows } from '../mocks/mock-flow-config.js';
 
+/** Shares one runtime context between the flow and workflow registrars. */
 export class Orchestrator {
 
     private readonly workflowOrchestrator: WorkflowOrchestrator;
@@ -25,6 +26,16 @@ export class Orchestrator {
             new FlowOrchestrator(runtime);
     }
 
+    /**
+     * Installs flow handlers synchronously before workflow handlers without
+     * executing them. With the JSON-RPC protocol, the last registration for
+     * a route wins. A registration error stops the remaining work without
+     * undoing earlier registrations.
+     *
+     * @param apiKey - Captured by workflows only. A nullish value falls back
+     * to the context key at provider dispatch. Flow provider actions read
+     * the context key directly.
+     */
     register(
         config: OrchestrationConfig,
         apiKey?: string
