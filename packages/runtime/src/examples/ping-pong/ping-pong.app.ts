@@ -3,7 +3,17 @@ import {
   RuntimeApp,
 } from '../../runtime/index.js';
 
+/** Registers two prompts that share the `counter` key across callers using the same store. */
 export class PingPongApp implements RuntimeApp {
+  /**
+   * `ping` returns `pong`, the current count and a `Date.now()` timestamp.
+   * Both handlers treat a missing or null count as zero. Without a store,
+   * `increment` returns one but the next `ping` still reports zero.
+   *
+   * `increment` awaits the write before replying. Its read and write are
+   * separate, so overlapping calls can return and store the same count.
+   * Store failures reject the affected handler.
+   */
   register(runtime: RuntimeContext): void {
     runtime.prompt('ping', async () => {
       const counter =

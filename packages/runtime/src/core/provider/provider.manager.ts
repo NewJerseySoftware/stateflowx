@@ -7,12 +7,19 @@ import { ProviderExecutionRequest } from './provider-execution-request.interface
 
 import { ProviderConfig } from './provider.config.interface.js';
 
+/** Selects a registered provider and tries alternatives sequentially on failure. */
 export class ProviderManager {
 
   private providers = new Map<string, RegisteredAgentProvider>();
 
+  /** Records the constructor flag without gating registration, execution or precheck. */
   readonly enabled: boolean;
 
+  /**
+   * Registers each configured name and implementation with three total attempts,
+   * a 1,000 ms retry delay and a stored timeout of 30,000. Constructor entries
+   * do not carry over priority; direct registration and `setPriority` can set it.
+   */
   constructor(
     providers: ProviderConfig[] = [],
     enabled = true
@@ -34,11 +41,13 @@ export class ProviderManager {
   }
 
 
+  /** Updates the live registration. Throws if the name is not registered. */
   setPriority(name: string, priority: number): void {
     const provider = this.get(name);
     provider.priority = priority;
   }
 
+  /** Selects the first minimum, treating absent priority as `Number.MAX_SAFE_INTEGER`. */
   private getHighestPriorityProvider(): RegisteredAgentProvider {
 
     const providers = [...this.providers.values()];
@@ -55,6 +64,7 @@ export class ProviderManager {
     );
   }
 
+  /** Orders the other registrations by ascending priority, preserving ties. */
   private getFallbackProviders(
     selectedProvider: string
   ): RegisteredAgentProvider[] {
@@ -66,6 +76,11 @@ export class ProviderManager {
       );
   }
 
+  /**
+   * Uses an explicit nonempty name other than `default` as the first choice.
+   * Automatic selection returns `gemini` for an empty registry; the subsequent
+   * lookup still requires a registration under that name.
+   */
   private resolveProvider(providerName?: string): string {
 
     //workflow explicit provider
@@ -96,6 +111,7 @@ export class ProviderManager {
     return selected.name;
   }
 
+  /** Stores the supplied object by name. Replacing a name keeps its registry position. */
   register(provider: RegisteredAgentProvider): void {
 
     logger.info(
@@ -109,6 +125,7 @@ export class ProviderManager {
     this.providers.set(provider.name, provider);
   }
 
+  /** Returns the stored registration itself or throws synchronously for an unknown name. */
   get(name: string): RegisteredAgentProvider {
 
     const provider = this.providers.get(name);
@@ -120,6 +137,7 @@ export class ProviderManager {
     return provider;
   }
 
+  /** Retries with the same request object without applying the registration timeout. */
   private async executeProvider(
     provider: RegisteredAgentProvider,
     request: ProviderExecutionRequest
@@ -133,6 +151,14 @@ export class ProviderManager {
     );
   }
 
+  /**
+   * Tries the selected provider first, then each alternative in priority order.
+   * Each provider exhausts its own attempts before fallback. All calls share
+   * the original request, including any supplied API key.
+   *
+   * @returns A promise for the first success. An unknown selection rejects
+   * before fallback; if every provider fails, the last failure is propagated.
+   */
   async execute(
     providerName: string | undefined,
     request: ProviderExecutionRequest
@@ -199,6 +225,14 @@ export class ProviderManager {
 
 
 
+  /**
+   * Uses execution's selection order but calls each optional check at most once.
+   * A missing check counts as success. Only a thrown or rejected check advances
+   * to the next provider, which receives the same key.
+   *
+   * @returns A promise resolving to true on first success or rejecting on
+   * initial lookup failure or exhaustion. It does not identify the provider.
+   */
   async precheck(
     apiKey?: string,
     providerName?: string

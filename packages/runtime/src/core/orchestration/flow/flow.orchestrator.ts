@@ -12,6 +12,7 @@ import { FlowConfig } from '@stateflowx/common';
 
 import { StoreActionExecutor } from '../../flow/actions/store/store-actions.executor.js';
 
+/** Creates one set of action executors per orchestrator and shares them across its flow handlers. */
 export class FlowOrchestrator {
 
     private readonly actionBuilder = new ActionBuilder();
@@ -35,6 +36,17 @@ export class FlowOrchestrator {
             new StoreActionExecutor(runtime);
     }
 
+    /**
+     * Registers each route synchronously without building or running its actions.
+     * Each invocation ignores prompt arguments, rebuilds the current action
+     * list and awaits actions in array order, including disconnected actions.
+     *
+     * Results are local to the invocation. A repeated ID replaces the prior
+     * entry, even when the new result is `undefined`. The last action marked
+     * `output` wins; without one the handler resolves to `undefined`.
+     * Marking an output does not stop execution. A build or execution error
+     * rejects the handler without rolling back earlier effects.
+     */
     register(
         flows: FlowConfig[]
     ): void {

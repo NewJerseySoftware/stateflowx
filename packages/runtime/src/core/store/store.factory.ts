@@ -6,7 +6,16 @@ import { InMemoryStore } from './in-memory.store.js';
 
 import { MySqlStore } from './mysql.store.js';
 
+/** Constructs stores independently of the runtime's storage defaults. */
 export class StoreFactory {
+  /**
+   * Creates a fresh memory store for omitted or memory configuration.
+   * MySQL creation awaits table initialization before returning the store.
+   * Unsupported types and initialization failures reject the promise.
+   *
+   * @returns `undefined` for `false`. Passing that result to `createRuntime`
+   * selects its memory default; pass `false` directly to disable runtime storage.
+   */
   static async create(
     config?: StoreConfig | false
   ): Promise<Store | undefined> {

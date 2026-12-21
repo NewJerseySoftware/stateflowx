@@ -2,20 +2,32 @@ import {
   logger,
 } from '../../logger/logger.js';
 
+/** Request settings retained by the service returned from `createHttpService`. */
 export interface HttpServiceConfig {
   name: string;
 
   type: 'http';
 
+  /** Defaults to GET, which sends neither the execution input nor the configured body. */
   method?: 'GET' | 'POST';
 
+  /** `mock://weather` and `mock://echo` resolve locally without a request. */
   url: string;
 
+  /** Merged after the default JSON header, so an exact `Content-Type` key overrides it. */
   headers?: Record<string, string>;
 
+  /** POST fallback when execution input is `undefined`. An explicit `null` overrides it. */
   body?: unknown;
 }
 
+/**
+ * Copies the registration name and reads request settings from the supplied
+ * configuration on each execution. Creation makes no HTTP request.
+ *
+ * @throws Synchronously if computing the debug length of a truthy body
+ * fails during JSON serialization or produces no string, even for GET or mocks.
+ */
 export function createHttpService(
   config: HttpServiceConfig
 ) {
@@ -35,6 +47,12 @@ export function createHttpService(
   return {
     name: config.name,
 
+    /**
+     * Weather returns a fixed observation; echo wraps the input as `received`.
+     * For HTTP, a defined POST body is JSON-stringified. Non-OK responses
+     * reject with status and status text. Every OK response is parsed as JSON,
+     * so empty or invalid JSON rejects along with encoding and fetch failures.
+     */
     async execute(
       input?: unknown
     ) {

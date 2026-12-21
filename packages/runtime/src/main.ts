@@ -32,6 +32,15 @@ import {
   memory,
 } from './config/store.config.js';
 
+/**
+ * Awaits HTTP listen on port 3000 and constructs the WebSocket server on
+ * port 3001 before resolving storage and registering runtime handlers.
+ * `STORE_TYPE` defaults to `memory` when absent; `mysql` awaits table setup.
+ *
+ * Registers the WebSocket event dispatcher and initialization RPCs before
+ * awaiting runtime initialization and startup. An unsupported store type or
+ * failed store setup rejects bootstrap without explicitly closing the servers.
+ */
 async function bootstrap() {
 
   const app = await NestFactory.create(RuntimeModule, {

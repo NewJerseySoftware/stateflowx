@@ -12,11 +12,19 @@ import { Store } from '../store/store-interface.js';
 
 
 
+/**
+ * Inputs for synchronous runtime construction. Supply a protocol and arrays
+ * of transports and providers, which may be empty. Omitted service and agent
+ * lists produce empty managers.
+ */
 export interface CreateRuntimeConfig {
+  /** Accepted by the factory input type but not copied into runtime options. */
   apiKey?: string;
 
+  /** The factory registers a handler on each transport in array order. */
   transports: Transport[];
 
+  /** All registered transport handlers pass incoming payloads to this protocol. */
   protocol: Protocol;
 
   agents?: AgentConfig[];
@@ -25,6 +33,10 @@ export interface CreateRuntimeConfig {
 
   services?: ServiceConfig[];
 
+  /**
+   * Each omitted flag normalizes to `false`. Runtime construction currently
+   * creates the execution manager and its event bus with their own defaults.
+   */
   execution?: {
     enabled?: boolean;
 
@@ -37,5 +49,6 @@ export interface CreateRuntimeConfig {
     };
   };
 
+  /** Omit for a fresh in-memory store, pass an existing store, or use `false` for none. */
   store?: Store | false;
 }

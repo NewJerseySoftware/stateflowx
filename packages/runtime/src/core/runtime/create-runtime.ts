@@ -10,6 +10,27 @@ import { RuntimeOptions } from './runtime-options.interface.js';
 
 import { Runtime } from './Runtime.js';
 
+/**
+ * Constructs a runtime and runs capability setup before registering a message
+ * handler on each supplied transport. Call `await runtime.initialize()` before
+ * `await runtime.start()`; the factory calls neither method.
+ *
+ * @remarks
+ * Each handler emits `runtime.message.received` with the incoming payload,
+ * then awaits the protocol response. It sends any response other than
+ * `undefined` to the originating client before emitting `runtime.message.completed`
+ * and returning the response. An `undefined` response still produces a completion
+ * event. If processing or sending fails, the handler rejects without emitting it.
+ *
+ * Completion reflects the transport's `send` promise, not client receipt.
+ * For HTTP, `send` does nothing and the request uses the handler's return value.
+ *
+ * @returns The runtime with handlers registered. The factory does not start
+ * the transports or register application methods on the protocol.
+ *
+ * @throws If construction, capability setup or handler registration throws
+ * synchronously. Previously registered handlers are not removed.
+ */
 export function createRuntime(config: CreateRuntimeConfig) {
 
   const options: RuntimeOptions = normalizeRuntimeConfig(config);

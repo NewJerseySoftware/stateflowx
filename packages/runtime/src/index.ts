@@ -1,3 +1,9 @@
+/**
+ * Package entry point for runtime construction, application bootstrap and
+ * integrations. `createRuntime` installs transport handlers but does not
+ * initialize or start the runtime. `bootstrapRuntime` registers applications
+ * separately. Neither the shared logger nor `RuntimeApp` is re-exported here.
+ */
 export * from './core/runtime/create-runtime.js';
 
 export * from './core/runtime/runtime-app-init.js';

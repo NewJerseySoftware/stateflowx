@@ -1,6 +1,14 @@
 import { FlowConfig } from "@stateflowx/common";
 
 
+/**
+ * Weather fixture for the orchestrator's disabled mock branch. Importing
+ * it does not register `weather.execute` or supply its dependencies.
+ *
+ * The `weather` service feeds a prompt requesting Gemini first. The MySQL
+ * set writes the provider result to `weather:last-result` and forwards that
+ * same value to `weather-consumer`, whose result becomes the route output.
+ */
 export const mockFlows:
     FlowConfig[] = [
         {

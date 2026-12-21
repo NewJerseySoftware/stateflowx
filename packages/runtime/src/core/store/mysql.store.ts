@@ -15,6 +15,7 @@ interface StoreRow extends RowDataPacket {
     store_value: unknown;
 }
 
+/** Stores JSON values in one MySQL table using a pool owned by this instance. */
 export class MySqlStore implements Store {
 
     readonly type = 'mysql' as const;
@@ -23,6 +24,14 @@ export class MySqlStore implements Store {
 
     private readonly table: string;
 
+    /**
+     * Creates a pool with defaults of port 3306 and ten connections. The table
+     * defaults to `stateflow_store`. Direct callers must await `initialize`
+     * for table setup; construction alone does not execute the schema statement.
+     *
+     * @throws If the table name is empty or contains characters other than
+     * ASCII letters, digits and underscores. Validation precedes pool creation.
+     */
     constructor(
         config: MySqlStoreConfig
     ) {
@@ -44,6 +53,7 @@ export class MySqlStore implements Store {
         });
     }
 
+    /** Creates the table if absent. Does not migrate or verify an existing schema. */
     async initialize(): Promise<void> {
         await this.pool.execute(`
       CREATE TABLE IF NOT EXISTS \`${this.table}\` (
@@ -59,6 +69,11 @@ export class MySqlStore implements Store {
     `);
     }
 
+    /**
+     * Returns `undefined` when no row matches. Every string returned by the
+     * driver is parsed as JSON, even if the driver already decoded the column.
+     * Invalid JSON rejects the read. Other values pass through unchanged.
+     */
     async get<T = unknown>(
         key: string
     ): Promise<T | undefined> {
@@ -86,6 +101,10 @@ export class MySqlStore implements Store {
         return value as T;
     }
 
+    /**
+     * Serializes the value before inserting or replacing the row. The promise
+     * rejects before issuing SQL if serialization throws or yields `undefined`.
+     */
     async set<T = unknown>(
         key: string,
         value: T
@@ -114,6 +133,7 @@ export class MySqlStore implements Store {
         );
     }
 
+    /** Checks for a matching row without fetching or decoding its JSON value. */
     async has(
         key: string
     ): Promise<boolean> {
@@ -131,6 +151,7 @@ export class MySqlStore implements Store {
         return rows.length > 0;
     }
 
+    /** Deletes the matching row without checking how many rows were affected. */
     async delete(
         key: string
     ): Promise<void> {
@@ -143,12 +164,14 @@ export class MySqlStore implements Store {
         );
     }
 
+    /** Deletes every row in the configured table, including rows written by other instances. */
     async clear(): Promise<void> {
         await this.pool.execute(
             `DELETE FROM \`${this.table}\``
         );
     }
 
+    /** Waits for the pool to end without deleting the table or its contents. */
     async close(): Promise<void> {
         await this.pool.end();
     }
@@ -164,6 +187,12 @@ export class MySqlStore implements Store {
     }
 
 
+    /**
+     * Reads the key, appends to an array or wraps a prior scalar or object,
+     * then writes the entire array. A missing key starts with one element.
+     * The read and write are separate statements, so overlapping calls can
+     * replace each other's updates.
+     */
     async insert<T = unknown>(
         key: string,
         value: T

@@ -1,3 +1,7 @@
+/**
+ * Describes transport features. WebSocket advertises all three; HTTP
+ * advertises none. The host registers event dispatchers separately.
+ */
 export interface TransportCapabilities {
 
     /**

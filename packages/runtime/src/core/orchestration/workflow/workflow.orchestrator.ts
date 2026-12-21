@@ -4,12 +4,32 @@ import { WorkflowConfig } from './workflow.config.js';
 
 /* Legacy Weather hardwired example */
 
+/** Registers workflow handlers against the supplied runtime's prompt and execution APIs. */
 export class WorkflowOrchestrator {
 
     constructor(
         private readonly runtime: RuntimeContext
     ) { }
 
+    /**
+     * Installs one handler per workflow without invoking services or providers.
+     * Each handler ignores prompt arguments, calls the named service without
+     * arguments and passes both its result and a prompt containing its JSON
+     * representation to the provider manager. It resolves with the provider result.
+     *
+     * @remarks
+     * Service and provider executions share the workflow as parent. Each child
+     * completes before its completion event. Provider events carry the configured
+     * selector, not the resolved provider; an omitted selector labels the child `default`.
+     *
+     * Workflow start and `workflow.started` delivery precede the try block.
+     * On a caught error the handler fails only the workflow, emits `workflow.failed`
+     * with the stringified error and rethrows if failure reporting succeeds.
+     * An unfinished child stays running.
+     *
+     * @param apiKey - Captured at registration; a nullish value falls back to
+     * the runtime key when preparing the provider request.
+     */
     register(
         workflows: WorkflowConfig[],
         apiKey?: string

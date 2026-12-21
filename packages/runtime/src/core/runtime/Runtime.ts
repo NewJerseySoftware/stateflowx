@@ -21,6 +21,11 @@ import { RuntimeEventDispatcher } from "./runtime-event-dispatcher.interface.js"
 import { RuntimeOptions } from "./runtime-options.interface.js";
 
 
+/**
+ * Holds the managers, protocol and event bus shared by runtime applications.
+ * Host lifecycle calls are separate from application registration and the
+ * `runtime.initialize` RPC method.
+ */
 export class Runtime {
 
     private initialized = false;
@@ -45,6 +50,13 @@ export class Runtime {
 
     private readonly dispatchers: RuntimeEventDispatcher[] = [];
 
+    /**
+     * Retains the supplied transports and protocol. Omitting the store creates
+     * an in-memory store; passing `false` leaves the runtime without a store.
+     *
+     * The execution manager uses its own defaults: it starts enabled and does
+     * not receive the runtime store or the flags in `options.execution`.
+     */
     constructor(options: RuntimeOptions) {
 
         this.store =
@@ -74,6 +86,11 @@ export class Runtime {
     }
 
 
+    /**
+     * Subscribes dispatchers in the private list before marking the runtime
+     * initialized. `addEventDispatcher` subscribes directly, so this pass does
+     * not register those listeners again. Later calls do nothing.
+     */
     async initialize(): Promise<void> {
 
         if (this.initialized) {
@@ -91,6 +108,12 @@ export class Runtime {
         this.initialized = true;
     }
 
+    /**
+     * Marks an initialized runtime as started. Repeated calls have no effect.
+     * This method does not start transports or wait for client connections.
+     *
+     * @returns A promise that rejects if initialization has not completed.
+     */
     async start(): Promise<void> {
 
         if (!this.initialized) {
@@ -105,6 +128,11 @@ export class Runtime {
 
     }
 
+    /**
+     * Subscribes immediately to all runtime events, even before initialization.
+     * Each call adds a listener, including repeated calls with the same dispatcher.
+     * The event bus does not wait for dispatch or handle its rejection.
+     */
     addEventDispatcher(dispatcher: WebSocketEventDispatcher) {
         this.events?.on(
             '*',

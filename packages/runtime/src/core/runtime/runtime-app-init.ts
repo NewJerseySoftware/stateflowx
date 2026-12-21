@@ -12,8 +12,31 @@ import { Orchestrator } from '../orchestration/orchestrator.js';
 
 import { FlowConfig } from '@stateflowx/common';
 
+/**
+ * Registers independent RPC methods for provider checks and configuration.
+ * Neither method calls the host's `Runtime.initialize()` or `Runtime.start()`.
+ */
 export class RuntimeInitializeApp implements RuntimeApp {
 
+  /**
+   * Installs `runtime.precheck` followed by `runtime.initialize` on the protocol.
+   * Registration does not run either handler.
+   *
+   * @remarks
+   * Precheck reads `providers[0]?.type` and awaits the provider manager's check
+   * when available. An empty array leaves selection to the manager; omitting
+   * `providers` rejects the handler. The payload key takes precedence over the
+   * context key unless it is null or undefined.
+   *
+   * Initialization does not run precheck. It updates provider priorities by
+   * name, registers HTTP services, then passes flows and workflows to the
+   * orchestrator. Omitted lists contribute no entries. Only the payload key
+   * is passed to the orchestrator.
+   *
+   * Both handlers reject null and non-object payloads. They resolve to
+   * `{ success: true }` on completion. A later failure rejects the handler
+   * without rolling back earlier changes to the shared runtime.
+   */
   register(runtime: RuntimeContext) {
 
     runtime.prompt(
