@@ -1,9 +1,3 @@
-import {
-  LlmAgent,
-  InMemoryRunner,
-  Gemini,
-} from '@google/adk';
-
 import { Agent } from '@stateflowx/common';
 
 /** Runs an ephemeral Google ADK session with a new model, agent and runner per call. */
@@ -19,7 +13,8 @@ export class GoogleADKAgent implements Agent {
    * Passes the payload key to Gemini and uses the prompt as both instruction
    * and message for user `stateflowx`. Only the message defaults to `Hello`
    * when the prompt is nullish. An omitted or null payload rejects on the
-   * initial prompt read, before model construction.
+   * initial prompt read. The SDK loads on first use after that read,
+   * before model construction.
    *
    * @remarks
    * Logs the prompt, each JSON-serialized event and the returned text. Event
@@ -44,6 +39,8 @@ export class GoogleADKAgent implements Agent {
       '[ADK INPUT PROMPT]',
       input.prompt
     );
+
+    const { LlmAgent, InMemoryRunner, Gemini } = await import('@google/adk');
 
     //
     // Gemini model used by Google ADK
