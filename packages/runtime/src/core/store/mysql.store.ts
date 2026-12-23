@@ -1,5 +1,6 @@
-import {
-    createPool,
+import { createRequire } from 'node:module';
+
+import type {
     Pool,
     ResultSetHeader,
     RowDataPacket,
@@ -30,7 +31,8 @@ export class MySqlStore implements Store {
      * for table setup; construction alone does not execute the schema statement.
      *
      * @throws If the table name is empty or contains characters other than
-     * ASCII letters, digits and underscores. Validation precedes pool creation.
+     * ASCII letters, digits and underscores. Validation precedes synchronous
+     * driver loading; driver and pool creation errors propagate to the caller.
      */
     constructor(
         config: MySqlStoreConfig
@@ -39,6 +41,9 @@ export class MySqlStore implements Store {
             config.table ?? 'stateflow_store';
 
         this.validateTableName(this.table);
+
+        const { createPool }: typeof import('mysql2/promise') =
+            createRequire(import.meta.url)('mysql2/promise');
 
         this.pool = createPool({
             host: config.host,
