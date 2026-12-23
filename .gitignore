@@ -52,3 +52,11 @@ pnpm-lock.yaml
 
 # npm package artifacts
 *.tgz
+
+
+
+# local dev workspace
+/.engineering/
+
+# local development and smoke tests
+/tests/
