@@ -1,17 +1,18 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-
-import {
+import type {
   AgentProvider,
   ProviderExecutionRequest,
 } from '../provider-execution-request.interface.js';
 
-/** Creates a Gemini client per call using `GEMINI_API_KEY`, not the request key. */
+/**
+ * Loads the SDK on first precheck or execution, including fallback selection.
+ * Creates a client per call using `GEMINI_API_KEY`, not the request key.
+ */
 export class GeminiProvider implements AgentProvider {
 
   /**
    * Sends only the prompt to `gemini-2.5-flash` and returns the result of
    * `response.text()` without checking for empty text. Logs and rethrows
-   * errors from client setup, generation or text extraction.
+   * errors from SDK loading, client setup, generation or text extraction.
    */
   async execute(
     request: ProviderExecutionRequest
@@ -21,6 +22,7 @@ export class GeminiProvider implements AgentProvider {
 
       //console.log('Gemini prompt:', request.prompt);
 
+      const { GoogleGenerativeAI } = await import('@google/generative-ai');
       const genAI = new GoogleGenerativeAI(
         process.env.GEMINI_API_KEY!
       );
@@ -51,10 +53,11 @@ export class GeminiProvider implements AgentProvider {
 
   /**
    * Sends `ping` to the same model and waits for generation without extracting
-   * response text. Failures reject without the execution method's error log.
+   * response text. SDK loading and generation failures reject without logging.
    */
   async precheck(): Promise<void> {
 
+    const { GoogleGenerativeAI } = await import('@google/generative-ai');
     const genAI = new GoogleGenerativeAI(
       process.env.GEMINI_API_KEY!
     );
