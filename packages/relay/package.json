@@ -1,0 +1,19 @@
+{
+  "name": "@stateflowx/relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "set -e; link=node_modules/@stateflowx/runtime; if [ ! -e $link ]; then mkdir -p node_modules/@stateflowx; ln -s ../../../runtime $link; trap 'unlink $link' EXIT; fi; npm run build && node --test test/receipt.test.mjs"
+  },
+  "peerDependencies": {
+    "@stateflowx/runtime": "^0.7.0"
+  }
+}
