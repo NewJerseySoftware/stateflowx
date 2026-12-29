@@ -1,1 +1,3 @@
 From the repository root, run `cd packages/runtime && npm run build && sh test/public-module/run.sh` with Node 22.19+, npm and registry access or a populated npm cache. The test installs the local tarball outside the checkout with TypeScript 6.0.3, explicit Node 22.20.8 and ws 8.18.2 typings, then checks inference, named imports and mutual assignability separately. No provider credentials are needed.
+
+The runner also checks the original `Parameters` contract and an inferred transport adapter, compiles all three omission forms, requires a diagnostic per invalid call, and runs in-process host tests against the installed tarball. Declaration checking stays enabled.
