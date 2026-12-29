@@ -43,6 +43,8 @@ export * from './core/protocol/protocol.interface.js';
 
 export * from './http/bootstrap-http-runtime.js';
 
+export { bootstrapRuntimeHost } from './bootstrap-runtime-host.js';
+
 export * from './core/events/dispatchers/ws/websocket-event-dispatcher.js';
 
 export * from './core/events/runtime-event.js';
