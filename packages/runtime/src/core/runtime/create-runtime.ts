@@ -2,7 +2,10 @@ import { randomUUID } from 'crypto';
 
 import { initializeRuntimeCapabilities } from '../init/initialize-runtime-capabilities.js';
 
-import { CreateRuntimeConfig } from './create-runtime-config.interface.js';
+import type {
+  CreateRuntimeConfig,
+  RuntimeFactoryInput,
+} from './create-runtime-config.interface.js';
 
 import { normalizeRuntimeConfig } from './normalize-runtime-config.js';
 
@@ -16,6 +19,9 @@ import { Runtime } from './Runtime.js';
  * `await runtime.start()`; the factory calls neither method.
  *
  * @remarks
+ * A protocol is required. Each omitted transport or provider list defaults
+ * to a fresh empty array. Supplied lists are not copied.
+ *
  * Each handler emits `runtime.message.received` with the incoming payload,
  * then awaits the protocol response. It sends any response other than
  * `undefined` to the originating client before emitting `runtime.message.completed`
@@ -31,7 +37,10 @@ import { Runtime } from './Runtime.js';
  * @throws If construction, capability setup or handler registration throws
  * synchronously. Previously registered handlers are not removed.
  */
-export function createRuntime(config: CreateRuntimeConfig) {
+export function createRuntime(config: RuntimeFactoryInput): Runtime;
+/** Keep the full overload last so `Parameters<typeof createRuntime>` retains required lists. */
+export function createRuntime(config: CreateRuntimeConfig): Runtime;
+export function createRuntime(config: RuntimeFactoryInput): Runtime {
 
   const options: RuntimeOptions = normalizeRuntimeConfig(config);
 
