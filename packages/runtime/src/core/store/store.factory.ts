@@ -11,6 +11,8 @@ export class StoreFactory {
   /**
    * Creates a fresh memory store for omitted or memory configuration.
    * MySQL creation awaits table initialization before returning the store.
+   * Until initialization succeeds, the factory owns the store. On failure it
+   * awaits one close attempt and rejects with the original initialization error.
    * Unsupported types and initialization failures reject the promise.
    *
    * @returns `undefined` for `false`. Passing that result to `createRuntime`
@@ -31,7 +33,16 @@ export class StoreFactory {
       const store =
         new MySqlStore(config);
 
-      await store.initialize();
+      try {
+        await store.initialize();
+      } catch (error) {
+        try {
+          await store.close();
+        } catch {
+          console.warn('MySQL store cleanup failed after initialization error');
+        }
+        throw error;
+      }
 
       return store;
     }
