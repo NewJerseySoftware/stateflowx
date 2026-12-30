@@ -111,14 +111,14 @@ test('one initialized pool precedes binding and closes once', async (context) =>
   (await listen(host.http.port)).close();
 });
 
-test('factory rejection retains identity before bind (GAP-014)', async (context) => {
+test('factory closes once and preserves initialization failure before bind (GAP-014)', async (context) => {
   const failure = new Error('initialization');
   const bind = context.mock.method(Server.prototype, 'listen', () => { throw new Error('unexpected bind'); });
   driver.initialize = () => { throw failure; };
   context.after(() => delete driver.initialize);
   await assert.rejects(start({ store: mysql }, { http: { port: 0 } }), error => error === failure);
   assert.equal(bind.mock.callCount(), 0);
-  assert.equal(driver.pools.at(-1).ends, 0);
+  assert.equal(driver.pools.at(-1).ends, 1);
 });
 
 test('second bind failure closes pool and releases first port', async (context) => {
