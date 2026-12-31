@@ -4,6 +4,11 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import type { WebSocketServer } from 'ws';
 import { WebSocketEventDispatcher } from './core/events/dispatchers/ws/websocket-event-dispatcher.js';
+import type { ProviderConfig } from './core/provider/provider.config.interface.js';
+import { GeminiProvider } from './core/provider/providers/gemini.provider.js';
+import { GoogleAdkProvider } from './core/provider/providers/google-adk.provider.js';
+import { MockProvider } from './core/provider/providers/mock-provider.provider.js';
+import { OpenAIProvider } from './core/provider/providers/openai.provider.js';
 import { bootstrapRuntime } from './core/runtime/bootstrap.js';
 import type { RuntimeFactoryInput } from './core/runtime/create-runtime-config.interface.js';
 import { createRuntime } from './core/runtime/create-runtime.js';
@@ -20,8 +25,13 @@ interface Listener {
   host?: string;
 }
 
+type HostProvider = Omit<ProviderConfig, 'provider'> & {
+  provider: ProviderConfig['provider'] | 'openai' | 'gemini' | 'mock' | 'google-adk';
+};
+
 interface HostOptions {
-  runtime: Omit<RuntimeFactoryInput, 'store'> & {
+  runtime: Omit<RuntimeFactoryInput, 'store' | 'providers'> & {
+    providers?: HostProvider[];
     store?: RuntimeFactoryInput['store'] | StoreConfig;
   };
   apps?: RuntimeApp[];
@@ -34,6 +44,20 @@ interface RuntimeHost {
   http?: AddressInfo;
   websocket?: AddressInfo;
   close(): Promise<void>;
+}
+
+function resolveProvider(
+  provider: HostProvider['provider'],
+  index: number
+): ProviderConfig['provider'] {
+  if (typeof provider !== 'string') return provider;
+  switch (provider) {
+    case 'openai': return new OpenAIProvider();
+    case 'gemini': return new GeminiProvider();
+    case 'mock': return new MockProvider();
+    case 'google-adk': return new GoogleAdkProvider();
+    default: throw new TypeError(`Invalid runtime.providers[${index}].provider`);
+  }
 }
 
 function isDescription(value: Store | StoreConfig): value is StoreConfig {
@@ -133,6 +157,11 @@ export async function bootstrapRuntimeHost(
 ): Promise<RuntimeHost> {
   validate(options);
   const { runtime: input, apps = [], http, websocket } = options;
+  const providers = input.providers?.map(({ name, provider, ...fields }, index) => ({
+    ...fields,
+    name,
+    provider: resolveProvider(provider, index),
+  }));
   const transports =
     input.transports === undefined ? [] : [...input.transports];
   const sockets = new Set<Socket>();
@@ -188,7 +217,7 @@ export async function bootstrapRuntimeHost(
       peers = new WebSocketServer({ server: upgrade });
       transports.push(new WebSocketTransport(peers));
     }
-    const runtime = createRuntime({ ...input, store, transports });
+    const runtime = createRuntime({ ...input, providers, store, transports });
     if (peers && websocket?.events) {
       runtime.addEventDispatcher(new WebSocketEventDispatcher(peers));
     }

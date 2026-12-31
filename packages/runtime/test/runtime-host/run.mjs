@@ -25,3 +25,4 @@ for (const mode of ['embedded', 'http', 'websocket', 'both']) {
   assert.equal(digest(), original);
 }
 run('--test', 'lifecycle.test.mjs');
+run('--test', 'providers.test.mjs');
