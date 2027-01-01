@@ -1,66 +1,139 @@
 # @stateflowx/runtime
 
-StateFlowX Runtime is a lightweight execution engine for building AI-powered applications with configurable flows, pluggable providers and services, state storage, protocols, and transports.
+StateFlowX Runtime hosts JavaScript application modules and runs workflows made of connected service, provider and store actions. It supports JSON-RPC over HTTP and WebSocket, with runtime events over WebSocket.
 
-Applications describe what should happen as a flow of connected actions. The runtime handles execution.
+**[Run the standalone host example](https://github.com/bws9000/runtime-host-stateflowx-example)** to try a greeting without credentials or a database. To start a host in your own Node.js project, follow the steps below.
 
-# Storage: In-memory by default
+## Start an HTTP host
 
-**No database setup is required. MySQL persistence is available. PostgreSQL and additional store implementations are coming soon.**
+This example uses the host API introduced in 0.8.0. It runs on Node.js 22.19.0 with ES modules.
 
-## Features
-
-- Declarative flow configuration
-- Dynamic flow registration
-- Connector-based action composition
-- Service, provider, and store actions
-- Pluggable AI providers with priority selection
-- Pluggable service architecture
-- In-memory state storage by default
-- Optional MySQL state persistence
-- Database-independent store contract
-- JSON-RPC protocol
-- HTTP and WebSocket transports
-- Runtime lifecycle management
-- Runtime event streaming
-- Multi-transport runtime architecture
-- Realtime observability foundation
-- Legacy workflow compatibility
-
-## Installation
-
-```bash
+```sh
 npm install @stateflowx/runtime
 ```
 
-StateFlowX uses an in-memory store by default. Install the runtime and start executing flows without configuring a database.
+Save the following as `main.mjs`.
 
-## Runtime Host Example
+```js
+import { bootstrapRuntimeHost, JsonRpcProtocol } from '@stateflowx/runtime';
 
-Minimal external runtime host example:
+const greeting = {
+  register(context) {
+    context.prompt('greeting.hello', ({ name }) => ({
+      message: `Hello, ${name}!`,
+    }));
+  },
+};
 
-<https://github.com/bws9000/stateflowx-runtime-host-example>
+const host = await bootstrapRuntimeHost({
+  runtime: { protocol: new JsonRpcProtocol(), store: false },
+  apps: [greeting],
+  http: { host: '127.0.0.1', port: 3000 },
+});
 
-This demonstrates:
+process.once('SIGINT', () => host.close());
+process.once('SIGTERM', () => host.close());
+```
 
-- External npm package consumption
-- HTTP JSON-RPC hosting
-- WebSocket JSON-RPC hosting
-- Runtime initialization
-- Runtime event streaming
-- Provider registration
-- Service registration
-- Flow execution
+Run `node main.mjs`. In a second terminal, call the method.
 
-## Configurable Flows
+```sh
+curl -sS --max-time 5 http://127.0.0.1:3000/rpc \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"greeting.hello","params":{"name":"World"}}'
+```
 
-A flow is composed of actions connected through outputs.
+```json
+{ "jsonrpc": "2.0", "id": 1, "result": { "message": "Hello, World!" } }
+```
 
-```ts
-import { FlowConfig } from '@stateflowx/common';
+The app registers its method at startup, so this request needs no client initialization. Stop the host with **Ctrl+C** before starting another host on port 3000. In tests, use `await host.close()` in a `finally` block.
 
-const flows: FlowConfig[] = [
-  {
+## Accept client-defined workflows
+
+For dynamic routes, register `RuntimeInitializeApp`. The following alternative `main.mjs` starts an HTTP and WebSocket host with a mock provider. It needs no API key.
+
+```js
+import {
+  bootstrapRuntimeHost,
+  JsonRpcProtocol,
+  RuntimeInitializeApp,
+} from '@stateflowx/runtime';
+
+const host = await bootstrapRuntimeHost({
+  runtime: {
+    protocol: new JsonRpcProtocol(),
+    store: { type: 'memory' },
+    providers: [{ name: 'mock', provider: 'mock' }],
+    services: [],
+    execution: {
+      enabled: true,
+      events: { enabled: true },
+      artifacts: { enabled: false },
+    },
+  },
+  apps: [new RuntimeInitializeApp()],
+  http: { host: '127.0.0.1', port: 3000 },
+  websocket: { port: 3001, events: true },
+});
+
+process.once('SIGINT', () => host.close());
+process.once('SIGTERM', () => host.close());
+```
+
+Start this version with `node main.mjs`. Check the mock provider from another terminal.
+
+```sh
+curl -sS --max-time 5 http://127.0.0.1:3000/rpc \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"runtime.precheck","params":{"providers":[{"type":"mock"}]}}'
+```
+
+Expect `"result":{"success":true}`. A successful precheck confirms availability for this check. The client still needs to register its flow.
+
+1. Call `client.connect()` and check that `client.precheck(config)` resolves with `success: true`.
+2. Send `client.request('runtime.initialize', config)` and check the acknowledgment before continuing.
+3. Call the registered route with `client.request(route)`. WebSocket clients can also receive runtime events, including `runtime.message.completed`.
+
+Use trusted client configurations during local development. A client can define services the host will call. Keep credentials on the host and restrict access before exposing a host to other users.
+
+## Configure providers
+
+The [server-04 profile](https://github.com/bws9000/runtime-host-stateflowx-example/blob/main/configs/server-04.mjs) registers all four built-in providers. The `name` identifies the registration and `provider` selects the implementation.
+
+```js
+const providers = [
+  { name: 'openai', provider: 'openai' },
+  { name: 'gemini', provider: 'gemini' },
+  { name: 'mock', provider: 'mock' },
+  { name: 'google-adk', provider: 'google-adk' },
+];
+```
+
+Pass this array as `runtime.providers` to `bootstrapRuntimeHost`. You can also supply provider instances. The synchronous `createRuntime` API expects implementations rather than host configuration strings.
+
+The client can set priorities, and a provider action can request a provider by name. For example, an action that specifies `gemini` can run even when OpenAI has first priority during precheck. If execution fails, another provider may handle the request. Check the host logs to see which provider ran. A mock response is useful for testing but contains no live analysis.
+
+For Gemini or OpenAI, supply `GEMINI_API_KEY` or `OPENAI_API_KEY` in the host environment before startup. The standalone host loads a local `.env` file. Keep that file out of Git. Live prechecks and requests may incur charges.
+
+## Connect a service to a provider
+
+The following client configuration illustrates a weather workflow for **server-04** with Gemini configured. The mock-only host above does not include Gemini. Install `@stateflowx/client` in the client project.
+
+```js
+import { createClient, defineConfig, gemini, http, jsonRpc } from '@stateflowx/client';
+
+const config = defineConfig({
+  protocol: jsonRpc(),
+  transport: http({ url: 'http://localhost:3000/rpc' }),
+  providers: [gemini({ priority: 1 })],
+  services: [{
+    name: 'weather',
+    type: 'http',
+    method: 'GET',
+    url: 'https://api.open-meteo.com/v1/forecast?latitude=40.7357&longitude=-74.1724&current_weather=true',
+  }],
+  flows: [{
     name: 'Weather Analysis',
     route: 'weather.execute',
     actions: [
@@ -68,317 +141,87 @@ const flows: FlowConfig[] = [
         id: 'weather-service',
         type: 'service',
         service: 'weather',
-        outputConnectors: [
-          {
-            actionId: 'weather-provider',
-          },
-        ],
+        outputConnectors: [{ actionId: 'weather-provider' }],
       },
       {
         id: 'weather-provider',
         type: 'provider',
         provider: 'gemini',
-        prompt: `
-          Analyze the supplied weather data.
-
-          Weather data:
-          {{weather-service}}
-        `,
+        prompt: 'Summarize the current conditions from {{weather-service}}.',
         output: true,
       },
     ],
-  },
-];
+  }],
+});
+
+const client = createClient(config);
+await client.connect();
+
+const check = await client.precheck(config);
+if (check?.success !== true) throw new Error('Provider precheck failed');
+
+const ready = await client.request('runtime.initialize', config);
+if (ready?.success !== true) throw new Error('Runtime initialization failed');
+
+const summary = await client.request('weather.execute');
+console.log(summary);
 ```
 
-This flow executes:
+The service fetches current conditions. Its connector sends the result to `weather-provider`. The prompt references the source action by ID, and `output: true` exposes the provider response to the caller. Validate generated text before treating it as structured data.
 
-```text
-Weather service
-      ↓
-Gemini provider
-      ↓
-Flow result
+## Actions and storage
+
+| Action | Role |
+| --- | --- |
+| `service` | Calls a registered service. One connected input is passed directly. Multiple inputs form an object keyed by source action ID. |
+| `provider` | Sends a prompt to a provider and can include results from earlier actions. |
+| `store` | Reads or changes state using `get`, `set`, `delete` or `clear`. |
+
+The host selects the storage implementation. In `bootstrapRuntimeHost`, set `runtime.store` as follows.
+
+| Setting | Behavior |
+| --- | --- |
+| Omitted or `{ type: 'memory' }` | In-memory state that lasts for the runtime’s lifetime. |
+| `false` | Storage disabled, as in the greeting example. |
+| MySQL configuration | Persistent state in a configured MySQL database. |
+| Existing store instance | The caller manages the instance’s lifecycle. |
+
+For MySQL, pass a descriptor like this as `runtime.store` in the host. Supply the connection settings through the host environment.
+
+```js
+const store = {
+  type: 'mysql',
+  host: process.env.MYSQL_HOST ?? 'localhost',
+  port: Number(process.env.MYSQL_PORT ?? 3306),
+  database: process.env.MYSQL_DATABASE,
+  user: process.env.MYSQL_USER,
+  password: process.env.MYSQL_PASSWORD,
+  table: process.env.MYSQL_TABLE ?? 'stateflowx_store',
+};
 ```
 
-Action results are passed through connectors. An action can consume the results of earlier connected actions and expose its result to later actions.
+The asynchronous host initializes the configured store before listening. Closing the host closes stores it created. An injected store remains the caller’s responsibility.
 
-## Action Composition
+To save the weather response, add `outputConnectors: [{ actionId: 'save-result' }]` to the provider action and append this action to the flow.
 
-StateFlowX currently supports three configurable action types:
-
-- `service`
-- `provider`
-- `store`
-
-Actions can be composed in different orders:
-
-```text
-Service → Provider
-Service → Provider → Store
-Store → Service → Provider
-Provider → Store → Service
-```
-
-A service action can consume a stored result:
-
-```ts
-{
-  id: 'stored-result',
-  type: 'store',
-  operation: 'get',
-  key: 'weather:last-result',
-  outputConnectors: [
-    {
-      actionId: 'notification-service',
-    },
-  ],
-},
-{
-  id: 'notification-service',
-  type: 'service',
-  service: 'notification',
-  output: true,
-}
-```
-
-For a single input connector, the connected result is passed directly to the service.
-
-For multiple input connectors, the service receives an object keyed by source action ID.
-
-## Store Actions
-
-Store actions provide database-independent state access.
-
-The runtime uses in-memory storage by default. Flow definitions do not need to identify or configure the underlying storage implementation.
-
-Supported operations:
-
-```text
-get
-set
-delete
-clear
-```
-
-Example:
-
-```ts
-{
+```js
+const saveResult = {
   id: 'save-result',
   type: 'store',
   operation: 'set',
-  key: 'analysis:last-result',
-}
+  key: 'weather:last-result',
+};
 ```
 
-The value for a `set` operation is supplied by an input connector.
+The incoming connector supplies the value. The same action works with memory or MySQL. Switching stores requires no database credentials in the flow.
 
-Runtime components interact only with the abstract store contract:
+## Compatibility and examples
 
-```ts
-await runtime.store?.set(
-  'analysis:last-result',
-  result,
-);
+Existing service-to-provider definitions using `workflows` remain available for compatibility. Use `flows` and `actions` for new applications. When calling `createRuntime` directly, omit unused capability lists or pass empty arrays. Avoid `null`.
 
-const storedResult = await runtime.store?.get(
-  'analysis:last-result',
-);
-```
-
-Flows do not contain database credentials or database-specific query logic.
-
-## In-Memory Storage
-
-No store configuration is required to use the default in-memory implementation:
-
-```ts
-const runtime = createRuntime({
-  transports,
-  protocol,
-  providers,
-  services,
-});
-```
-
-The in-memory store is useful for:
-
-- Getting started without database setup
-- Local development
-- Examples and demonstrations
-- Automated tests
-- Applications that do not require state to survive a runtime restart
-
-MySQL persistence is also available when durable state is required. The runtime host owns the storage implementation and its credentials.
-
-PostgreSQL and additional store implementations are planned.
-
-To disable runtime storage entirely:
-
-```ts
-const runtime = createRuntime({
-  transports,
-  protocol,
-  providers,
-  services,
-  store: false,
-});
-```
-
-## Client Configuration
-
-StateFlowX applications configure services, provider priorities, and flows declaratively.
-
-```ts
-const config = defineConfig({
-  protocol: jsonRpc(),
-
-  transport: http({
-    url: 'http://localhost:3000/rpc',
-  }),
-
-  providers: [
-    openai({ priority: 1 }),
-    gemini({ priority: 2 }),
-    mockProvider({ priority: 3 }),
-  ],
-
-  services: [
-    {
-      name: 'weather',
-      type: 'http',
-      method: 'GET',
-      url: 'https://api.open-meteo.com/v1/forecast?...',
-    },
-  ],
-
-  flows: [
-    {
-      name: 'Weather Analysis',
-      route: 'weather.execute',
-      actions: [
-        {
-          id: 'weather-service',
-          type: 'service',
-          service: 'weather',
-          outputConnectors: [
-            {
-              actionId: 'weather-provider',
-            },
-          ],
-        },
-        {
-          id: 'weather-provider',
-          type: 'provider',
-          provider: 'gemini',
-          prompt: `
-            Return only valid JSON.
-
-            Analyze the supplied weather data:
-            {{weather-service}}
-          `,
-          output: true,
-        },
-      ],
-    },
-  ],
-});
-```
-
-The runtime receives this configuration during initialization and dynamically registers services and flow routes.
-
-Browser clients do not configure database connections or receive database credentials.
-
-## Provider Priority
-
-Multiple providers can be registered with different priorities.
-
-```ts
-providers: [
-  openai({ priority: 1 }),
-  gemini({ priority: 2 }),
-  mockProvider({ priority: 3 }),
-]
-```
-
-If a provider action does not specify a provider, the runtime selects the highest-priority available provider.
-
-An action can also explicitly target a provider:
-
-```ts
-{
-  id: 'weather-provider',
-  type: 'provider',
-  provider: 'gemini',
-  prompt: 'Summarize {{weather-service}}',
-}
-```
-
-## Legacy Workflows
-
-The earlier service-to-provider workflow configuration remains available for compatibility.
-
-```ts
-workflows: [
-  {
-    route: 'weather.execute',
-    service: 'weather',
-    provider: 'gemini',
-    prompt: 'Summarize the weather data.',
-  },
-]
-```
-
-New applications should prefer configurable `flows` and `actions`.
-
-## Runtime Event Flow
-
-```text
-runtime.initialize
-        │
-flow.started
-        │
-action.execute
-        │
-service / provider / store
-        │
-flow.completed
-        │
-runtime event stream
-```
-
-Runtime events can be consumed over WebSocket for realtime observability.
-
-## Current Transport Support
-
-StateFlowX Runtime currently supports:
-
-- JSON-RPC
-- HTTP transport
-- WebSocket transport
-- Runtime event streaming over WebSockets
-
-## Roadmap
-
-- Conditional execution
-- Parallel execution
-- Loop execution
-- Retry and fallback configuration
-- PostgreSQL store implementation
-- Additional state store implementations
-- Execution persistence and recovery
-- Streaming providers
-- MCP server integration
-- Execution tracing
-- Runtime observability tooling
-
-## Related Demos
-
-- React Client Demo: <https://github.com/bws9000/react-stateflowx-demo>
-- Angular Client Demo: <https://github.com/bws9000/stateflowx-client-demo>
-- Runtime Host Example: <https://github.com/bws9000/stateflowx-runtime-host-example>
-
-## Current Status
+- [Runtime host quick start](https://github.com/bws9000/runtime-host-stateflowx-example)
+- [Angular client](https://github.com/bws9000/stateflowx-client-demo)
+- [React client](https://github.com/bws9000/react-stateflowx-demo)
+- [StateFlowX source](https://github.com/NewJerseySoftware/stateflowx)
 
 StateFlowX Runtime is experimental and under active development.

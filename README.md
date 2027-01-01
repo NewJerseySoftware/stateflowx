@@ -1,181 +1,78 @@
-# @stateflowx/runtime
+# StateFlowX
 
-StateFlowX Runtime is a lightweight orchestration runtime for building operational workflows, realtime systems, and AI-driven execution pipelines using pluggable transports, providers, and realtime runtime events.
+StateFlowX is a JavaScript and TypeScript toolkit for running workflows over HTTP and WebSocket. You can expose a JavaScript function as a JSON-RPC method or connect services, AI providers and storage in a workflow.
 
-## Features
+[Runtime host quick start](https://github.com/bws9000/runtime-host-stateflowx-example) · [Runtime guide](packages/runtime/README.md) · [Client guide](packages/client/README.md)
 
-- JSON-RPC over WebSockets
-- Runtime composition
-- Runtime event streaming
-- Workflow lifecycle events
-- Realtime observability foundation
-- Dynamic workflow registration
-- Pluggable provider architecture
-- Service orchestration foundation
-- Realtime execution flow
-- NestJS-based runtime infrastructure
+## Run your first method
 
----
+The standalone host example runs with Node.js and npm. The greeting needs no database, API key or client application.
 
-## Installation
-
-```bash
-npm install @stateflowx/runtime
+```sh
+git clone https://github.com/bws9000/runtime-host-stateflowx-example.git
+cd runtime-host-stateflowx-example
+npm ci
 ```
 
----
+In the cloned host, set `settings.config.json` to the greeting profile.
 
-## Runtime Host Example
-
-Minimal external runtime host example:
-
-<https://github.com/bws9000/stateflowx-runtime-host-example>
-
-This demonstrates:
-
-- external npm package consumption
-- WebSocket runtime hosting
-- JSON-RPC transport
-- dynamic runtime initialization
-- workflow execution
-- runtime event streaming
-- Gemini provider integration
-- remote workflow execution
-
----
-
-## Basic Runtime Host Example
-
-```ts
-import 'dotenv/config';
-
-import {
-  createRuntime,
-  bootstrapRuntime,
-  RuntimeInitializeApp,
-  GeminiProvider,
-  JsonRpcProtocol,
-  WebSocketTransport,
-  WebSocketEventDispatcher,
-} from '@stateflowx/runtime';
-
-import { WebSocketServer } from 'ws';
-
-const server = new WebSocketServer({
-  port: 3001,
-});
-
-const transport =
-  new WebSocketTransport(server);
-
-const protocol =
-  new JsonRpcProtocol();
-
-const runtime = createRuntime({
-  transport,
-
-  protocol,
-
-  providers: [
-    {
-      name: 'default',
-
-      provider:
-        new GeminiProvider(),
-    },
-  ],
-
-  services: [],
-});
-
-//
-// Realtime runtime event dispatcher
-//
-const dispatcher =
-  new WebSocketEventDispatcher(
-    server
-  );
-
-runtime.events.on(
-  '*',
-
-  async (event) => {
-    await dispatcher.dispatch(
-      event
-    );
-  }
-);
-
-bootstrapRuntime(
-  [new RuntimeInitializeApp()],
-
-  runtime
-);
-
-console.log(
-  'StateFlowX runtime listening on ws://localhost:3001'
-);
+```json
+{ "config": "server-06.mjs" }
 ```
 
----
+Run `npm start`. In a second terminal, send a request.
 
-## Architecture
-
-```text
-Client
-  ->
-WebSocket Transport
-  ->
-JSON-RPC Protocol
-  ->
-StateFlowX Runtime
-  ->
-Workflow Execution
-  ->
-Services / Providers
-  ->
-Runtime Events
-  ->
-Realtime Client Observability
+```sh
+curl -sS --max-time 5 http://127.0.0.1:3000/rpc \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"greeting.hello","params":{"name":"World"}}'
 ```
 
----
+Expected response
 
-## Runtime Event Flow
-
-```text
-workflow.started
-  ->
-service.execute
-  ->
-provider.generate
-  ->
-workflow.completed
-  ->
-realtime websocket event stream
+```json
+{ "jsonrpc": "2.0", "id": 1, "result": { "message": "Hello, World!" } }
 ```
 
----
+## How the greeting works
 
-## Current Transport Support
+The host loads this [application module](https://github.com/bws9000/runtime-host-stateflowx-example/blob/main/apps/greeting.mjs) at startup.
 
-StateFlowX V1 currently standardizes on:
+```js
+export default {
+  register(context) {
+    context.prompt('greeting.hello', ({ name }) => ({
+      message: `Hello, ${name}!`,
+    }));
+  },
+};
+```
 
-- JSON-RPC
-- WebSocket transport
-- realtime runtime event streaming
+The runtime passes the request parameters to the handler and wraps its return value in a JSON-RPC response. Try changing the message in `apps/greeting.mjs`, restarting the host and repeating the request.
 
-Additional transport and protocol adapters may be explored in future releases.
+## Choose how to build
 
----
+| Goal | Start here |
+| --- | --- |
+| Expose a method you wrote | Register a local module in the host’s `apps` array. The greeting profile uses HTTP on port 3000. |
+| Run a workflow defined by a client | Switch to `server-04.mjs` and restart. This profile accepts HTTP requests on port 3000 and WebSocket requests and events on port 3001. |
+| Embed the runtime in your own Node.js project | Follow the [runtime package guide](packages/runtime/README.md) to start a host with `bootstrapRuntimeHost`. |
 
-## Related Demos
+For example, a weather client can register an HTTP service, connect its output to a provider action and call `weather.execute`. The host supplies the provider implementations and storage. Credentials stay on the host.
 
-- React Client Demo:
-  <https://github.com/bws9000/react-stateflowx-demo>
+The [standalone example](https://github.com/bws9000/runtime-host-stateflowx-example) includes a mock provider check you can run before configuring live providers.
 
----
+## Packages
 
-## Current Status
+| Package | Purpose |
+| --- | --- |
+| [@stateflowx/runtime](https://www.npmjs.com/package/@stateflowx/runtime) | Hosts application modules, executes flows and streams runtime events. |
+| [@stateflowx/client](https://www.npmjs.com/package/@stateflowx/client) | Configures workflows and sends requests from JavaScript or TypeScript. |
+| [@stateflowx/common](https://www.npmjs.com/package/@stateflowx/common) | Provides shared types and contracts. |
 
-StateFlowX Runtime is currently experimental and under active development.
+## Client examples
+
+- [Angular weather client](https://github.com/bws9000/stateflowx-client-demo)
+- [React client](https://github.com/bws9000/react-stateflowx-demo)
+
+StateFlowX is experimental and under active development. [Apache License 2.0](LICENSE).
