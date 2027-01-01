@@ -55,8 +55,7 @@ pnpm-lock.yaml
 
 
 
-# local dev workspace
-/.engineering/
 
-# local development and smoke tests
+/stateflowx-sandbox/
+/.engineering/
 /tests/

@@ -61,13 +61,96 @@ describe('MySqlStore', () => {
     finishSchema();
     const store = await pending;
     expect(store).toBeInstanceOf(MySqlStore);
+    expect(pool.end).not.toHaveBeenCalled();
     await store?.close?.();
     expect(pool.end).toHaveBeenCalledTimes(1);
   });
 
   it('propagates initialization failure without selecting memory', async () => {
     const failure = new Error('schema failed');
-    mockPool().execute.mockRejectedValueOnce(failure);
+    const pool = mockPool();
+    pool.execute.mockRejectedValueOnce(failure);
     await expect(StoreFactory.create(config)).rejects.toBe(failure);
+    expect(createPool).toHaveBeenCalledTimes(1);
+    expect(pool.execute).toHaveBeenCalledTimes(1);
+    expect(pool.end).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for cleanup to settle before rejecting', async () => {
+    const pool = mockPool();
+    const failure = new Error('schema failed');
+    pool.execute.mockRejectedValueOnce(failure);
+    let release!: () => void;
+    const cleanup = new Promise<void>(resolve => { release = resolve; });
+    const order: string[] = [];
+    pool.end.mockImplementationOnce(async () => {
+      order.push('closing');
+      await cleanup;
+      order.push('closed');
+    });
+    const result = StoreFactory.create(config).catch(error => {
+      order.push('rejected');
+      return error;
+    });
+    try {
+      await new Promise(resolve => setImmediate(resolve));
+      expect(order).toEqual(['closing']);
+    } finally {
+      release();
+    }
+    expect(await result).toBe(failure);
+    expect(order).toEqual(['closing', 'closed', 'rejected']);
+    expect(pool.end).toHaveBeenCalledTimes(1);
+  }, 2000);
+
+  it('warns without exposing either error when cleanup rejects', async () => {
+    const pool = mockPool();
+    const failure = new Error('private initialization details');
+    pool.execute.mockRejectedValueOnce(failure);
+    pool.end.mockRejectedValueOnce(new Error('private cleanup details'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(StoreFactory.create(config)).rejects.toBe(failure);
+      await new Promise(resolve => setImmediate(resolve));
+      expect(pool.end).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls).toEqual([['MySQL store cleanup failed after initialization error']]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('handles a synchronous throw and leaves a fresh successful pool caller-owned', async () => {
+    const failed = mockPool();
+    const fresh = mockPool();
+    const failure = { reason: 'initialization' };
+    const initialize = jest.spyOn(MySqlStore.prototype, 'initialize')
+      .mockImplementationOnce(() => { throw failure; });
+    try {
+      await expect(StoreFactory.create(config)).rejects.toBe(failure);
+    } finally {
+      initialize.mockRestore();
+    }
+    expect(failed.end).toHaveBeenCalledTimes(1);
+    const store = await StoreFactory.create(config);
+    expect(createPool).toHaveBeenCalledTimes(2);
+    expect(fresh.execute).toHaveBeenCalledTimes(1);
+    await store?.set('key', 'value');
+    expect(fresh.execute).toHaveBeenCalledTimes(2);
+    expect(fresh.end).not.toHaveBeenCalled();
+    await store?.close?.();
+    expect(fresh.end).toHaveBeenCalledTimes(1);
+    expect(failed.end).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not close an unconstructed store', async () => {
+    const failure = new Error('pool creation failed');
+    createPool.mockImplementationOnce(() => { throw failure; });
+    const close = jest.spyOn(MySqlStore.prototype, 'close');
+    try {
+      await expect(StoreFactory.create(config)).rejects.toBe(failure);
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      close.mockRestore();
+    }
   });
 });
