@@ -1,0 +1,20 @@
+{
+  "name": "@stateflowx/starter-module",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "set -e; link=node_modules/@stateflowx/runtime; if [ ! -e $link ] && [ ! -L $link ]; then mkdir -p node_modules/@stateflowx; ln -s ../../../runtime $link; trap 'unlink $link' EXIT; fi; npm run build && node --test test/echo.test.mjs"
+  },
+  "peerDependencies": {
+    "@stateflowx/runtime": "^0.7.0"
+  }
+}
